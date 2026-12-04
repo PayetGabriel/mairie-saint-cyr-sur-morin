@@ -19,6 +19,10 @@ Options -MultiViews -Indexes
 #    que PHP lit ensuite via $_SERVER['REDIRECT_HTTP_AUTHORIZATION'].
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
+# ── 0b. Une seule adresse : www redirigé vers sans www (301) ─────────────────
+RewriteCond %{HTTP_HOST} ^www\.saint-cyr-sur-morin\.fr$ [NC]
+RewriteRule ^ https://saint-cyr-sur-morin.fr%{REQUEST_URI} [R=301,L]
+
 # ── 1. Force HTTPS (301 permanent) ───────────────────────────────────────────
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]

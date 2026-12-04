@@ -6,4 +6,4 @@ Disallow: /admin/
 Disallow: /admin
 
 # Lien direct vers ton sitemap
-Sitemap: https://www.saint-cyr-sur-morin.fr/sitemap.xml
+Sitemap: https://saint-cyr-sur-morin.fr/sitemap.xml
