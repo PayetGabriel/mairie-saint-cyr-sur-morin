@@ -87,6 +87,7 @@
   <script type="module">
     import { supabase }                                      from '/admin/js/supabase-config.js'
     import { requireAuth, buildSidebar, showToast, isAdmin, PERMISSIONS } from '/admin/js/auth-guard.js'
+    import { COMMERCE_ICONS, commerceIconSVG } from '/js/commerce-icons.js'
 
     /* ════════════════════════════════════════════════════════
        SECTIONS CONFIG (ordre navbar)
@@ -103,6 +104,7 @@
         {key:'salle_polyvalente_data',label:'Salle Polyvalente'},
         {key:'transports_lignes_data',label:'Transports en commun'},
         {key:'vie_quotidienne_data',  label:'Numéros utiles'},
+        {key:'commerces_data',        label:'Commerces & artisans'},
       ]},
       { label:'Urbanisme', perm:'can_manage_urbanisme', pages:[
         {key:'eau_assainissement_data',label:'Eau & Assainissement'},
@@ -118,6 +120,7 @@
       ]},
       { label:'Vie Locale', perm:'can_manage_vie_locale', pages:[
         {key:'scolarite_periscolaire_data',label:'Scolarité & Périscolaire'},
+        {key:'associations_data',label:'Associations & clubs'},
       ]},
     ]
 
@@ -202,6 +205,107 @@
         <label class="toggle"><input type="checkbox" id="${id}" ${checked?'checked':''}><span class="toggle-slider"></span></label>
       </div>`
 
+    /* ── Sélecteur de couleur (pastilles) ── */
+    const COLOR_CHOICES = [
+      {v:'',       l:'Automatique', bg:'#ffffff', fg:'#8a8478'},
+      {v:'vert',   l:'Vert',        bg:'#eef3ec', fg:'#3a5a40'},
+      {v:'jaune',  l:'Jaune',       bg:'#f7f2e3', fg:'#a67c3a'},
+      {v:'bleu',   l:'Bleu',        bg:'#e8eef3', fg:'#2f4a63'},
+      {v:'rouge',  l:'Rouge',       bg:'#f7ecec', fg:'#8c3a3a'},
+      {v:'violet', l:'Violet',      bg:'#f2eaf4', fg:'#5a3a63'},
+    ]
+    const colorDotStyle = (c, sel) =>
+      `width:28px;height:28px;border-radius:50%;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;` +
+      `font-size:11px;font-weight:600;background:${c.bg};color:${c.fg};-webkit-tap-highlight-color:transparent;` +
+      `border:2px ${c.v ? 'solid' : 'dashed'} ${sel ? c.fg : (c.v ? 'transparent' : '#c8bfb0')};` +
+      `box-shadow:${sel ? '0 0 0 2px #fff, 0 0 0 3px ' + c.fg : 'none'}`
+
+    /* ── Sélecteurs maison : choix (pastilles) et icônes ── */
+    const choicePillStyle = sel =>
+      `padding:5px 12px;border-radius:100px;font-size:12px;font-weight:500;cursor:pointer;-webkit-tap-highlight-color:transparent;` +
+      `border:1.5px solid ${sel ? 'var(--vert)' : 'var(--pierre)'};background:${sel ? 'var(--vert)' : '#fff'};color:${sel ? '#fff' : 'var(--texte)'}`
+    const normSearch = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const iconTriggerHTML = key => {
+      const ic = COMMERCE_ICONS[key] || COMMERCE_ICONS.commerce
+      return `<span class="it-ico">${commerceIconSVG(COMMERCE_ICONS[key] ? key : 'commerce', 22)}</span><span class="it-lab">${escH(ic.label)}</span><span class="it-act">Changer</span>`
+    }
+
+    /* Fenêtre de choix d'icône (recherche + grille, bandeau bas sur mobile) */
+    const ICON_PICKER_CSS = `
+      .icon-trigger{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;border:1.5px solid var(--pierre);border-radius:var(--radius);background:#fff;color:var(--texte);font-size:13px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .icon-trigger:hover{border-color:var(--vert)}
+      .icon-trigger:active{background:var(--creme)}
+      .icon-trigger .it-ico{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:var(--vert-pale);color:var(--vert);flex-shrink:0}
+      .icon-trigger .it-lab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .icon-trigger .it-act{font-size:12px;font-weight:600;color:var(--vert);flex-shrink:0}
+      .ip-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(42,37,32,.45)}
+      .ip-panel{display:flex;flex-direction:column;width:100%;max-width:560px;max-height:min(82vh,680px);background:#fff;border-radius:var(--radius-lg);box-shadow:var(--shadow-md);overflow:hidden}
+      .ip-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 10px}
+      .ip-title{font-family:'Playfair Display',serif;font-size:1.05rem;font-weight:600}
+      .ip-close{width:36px;height:36px;border:none;border-radius:50%;background:var(--creme);color:var(--texte);font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .ip-close:active{background:var(--pierre)}
+      .ip-search{margin:0 16px 12px;width:calc(100% - 32px)}
+      .ip-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;padding:4px 16px 16px;align-content:start;-webkit-overflow-scrolling:touch}
+      .ip-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 4px;border:1.5px solid transparent;border-radius:10px;background:var(--creme);color:var(--pierre-dark);font-size:11px;line-height:1.2;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .ip-cell:hover{border-color:var(--pierre)}
+      .ip-cell:active{background:var(--vert-pale)}
+      .ip-cell.sel{border-color:var(--vert);background:var(--vert-pale);color:var(--vert)}
+      .ip-empty{grid-column:1/-1;padding:24px 0;text-align:center;font-size:13px;color:var(--gris)}
+      @media (max-width:600px){
+        .ip-overlay{align-items:flex-end;padding:0}
+        .ip-panel{max-width:none;max-height:88vh;border-radius:16px 16px 0 0}
+        .ip-grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
+      }`
+    const ipStyle = document.createElement('style')
+    ipStyle.textContent = ICON_PICKER_CSS
+    document.head.appendChild(ipStyle)
+    let iconPickerEl = null, iconPickerTrigger = null
+    function closeIconPicker() {
+      if (!iconPickerEl) return
+      iconPickerEl.remove(); iconPickerEl = null
+      document.body.style.overflow = ''
+      iconPickerTrigger?.focus(); iconPickerTrigger = null
+    }
+    function openIconPicker(trigger) {
+      closeIconPicker()
+      iconPickerTrigger = trigger
+      const input = trigger.parentElement.querySelector('input[type="hidden"]')
+      const current = input.value
+      const ov = document.createElement('div')
+      ov.className = 'ip-overlay'
+      ov.innerHTML = `
+        <div class="ip-panel" role="dialog" aria-modal="true" aria-label="Choisir une icône">
+          <div class="ip-head"><span class="ip-title">Choisir une icône</span><button type="button" class="ip-close" aria-label="Fermer">×</button></div>
+          <input type="text" class="form-input ip-search" placeholder="Rechercher (ex : pain, coiffeur, plombier…)" autocomplete="off">
+          <div class="ip-grid"></div>
+        </div>`
+      const grid = ov.querySelector('.ip-grid')
+      const draw = q => {
+        const n = normSearch(q).trim()
+        const list = Object.entries(COMMERCE_ICONS).filter(([k, ic]) => !n || normSearch(ic.label + ' ' + k + ' ' + (ic.tags || '')).includes(n))
+        grid.innerHTML = list.length
+          ? list.map(([k, ic]) => `<button type="button" class="ip-cell${k === current ? ' sel' : ''}" data-value="${k}">${commerceIconSVG(k, 24)}<span>${escH(ic.label)}</span></button>`).join('')
+          : '<p class="ip-empty">Aucune icône ne correspond à cette recherche.</p>'
+      }
+      draw('')
+      ov.addEventListener('click', e => {
+        if (e.target === ov || e.target.closest('.ip-close')) { closeIconPicker(); return }
+        const cell = e.target.closest('.ip-cell')
+        if (!cell) return
+        input.value = cell.dataset.value
+        trigger.innerHTML = iconTriggerHTML(cell.dataset.value)
+        isDirty = true
+        closeIconPicker()
+      })
+      ov.querySelector('.ip-search').addEventListener('input', e => draw(e.target.value))
+      ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeIconPicker() })
+      document.body.appendChild(ov)
+      document.body.style.overflow = 'hidden'
+      iconPickerEl = ov
+      if (window.matchMedia('(hover: hover)').matches) ov.querySelector('.ip-search').focus()
+      grid.querySelector('.sel')?.scrollIntoView({ block: 'center' })
+    }
+
     /* ── List item HTML ── */
     const fieldInItem = (f, data) => {
       const v = data?.[f.key] ?? f.default ?? ''
@@ -209,6 +313,28 @@
         <div class="fi-inline">
           <label class="toggle"><input type="checkbox" data-field="${f.key}" ${v?'checked':''}><span class="toggle-slider"></span></label>
           <label class="form-label">${f.label}</label>
+        </div>`
+      if (f.type === 'color') return `
+        <div class="fi-g">
+          <label class="form-label">${f.label}</label>
+          <div class="color-pick" style="display:flex;gap:10px;flex-wrap:wrap;padding:2px">
+            <input type="hidden" data-field="${f.key}" value="${escAttr(String(v))}">
+            ${COLOR_CHOICES.map(c => `<button type="button" class="color-dot" data-color="${c.v}" title="${c.l}" aria-label="${c.l}" style="${colorDotStyle(c, c.v === String(v))}">${c.v ? 'A' : 'Auto'}</button>`).join('')}
+          </div>
+        </div>`
+      if (f.type === 'choice') return `
+        <div class="fi-g">
+          <label class="form-label">${f.label}</label>
+          <div class="choice-pick" style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="hidden" data-field="${f.key}" value="${escAttr(String(v))}">
+            ${(f.opts||[]).map(o => `<button type="button" class="choice-pill" data-value="${o.v}" style="${choicePillStyle(o.v === String(v))}">${o.l}</button>`).join('')}
+          </div>
+        </div>`
+      if (f.type === 'icon') return `
+        <div class="fi-g">
+          <label class="form-label">${f.label}</label>
+          <input type="hidden" data-field="${f.key}" value="${escAttr(String(v))}">
+          <button type="button" class="icon-trigger">${iconTriggerHTML(String(v))}</button>
         </div>`
       if (f.type === 'select') return `
         <div class="fi-g">
@@ -1070,6 +1196,83 @@
     }
     function serializeVieQuotidienne() { return collectList('vq-list', VQ_FIELDS) }
 
+    /* ── 18. Associations & clubs ── */
+    const ASSO_FIELDS = [
+      {key:'name',    label:'Nom',                               type:'text'},
+      {key:'letter',  label:"Lettre de l'icône (facultatif)",    type:'text'},
+      {key:'color',   label:"Couleur de l'icône",                type:'color'},
+      {key:'fullname',label:'Nom complet ou activité',           type:'text'},
+      {key:'desc',    label:'Description',                       type:'textarea', rows:2},
+      {key:'contact', label:'Contact (nom, adresse…)',           type:'text'},
+      {key:'email',   label:'E-mail',                            type:'text'},
+      {key:'phones',  label:'Téléphone(s), séparés par « / »',   type:'text'},
+      {key:'web',     label:'Site web (https://…)',              type:'url'},
+      {key:'horaire', label:'Horaires et lieux (un retour à la ligne par ligne)', type:'textarea', rows:3},
+    ]
+    function renderAssociations(d) {
+      const s = d.subvention || {}
+      return `
+        ${edHd('Dossier de demande de subvention')}
+        ${ta('asso-sub-intro','Texte de présentation', s.intro||'', {rows:3, h:80})}
+        ${fld('asso-sub-deadline','Date limite', s.deadline||'', {ph:'Ex : 3 février (chaque année)'})}
+        ${fld('asso-sub-pdf','Dossier (PDF)', s.pdf_url||'', {type:'url', upload:'pdf'})}
+        ${edHd('Associations')}
+        <p class="form-hint" style="margin-bottom:10px">Utilisez ↑↓ pour réorganiser. La date « Mis à jour le » de la page est renseignée automatiquement à chaque enregistrement.</p>
+        ${listHTML('asso-list', d.associations||[], ASSO_FIELDS, 'Ajouter une association')}
+        ${edHd('Clubs sportifs')}
+        ${listHTML('asso-clubs', d.clubs||[], ASSO_FIELDS, 'Ajouter un club')}`
+    }
+    function serializeAssociations() {
+      const clean = list => list.filter(i => (i.name||'').trim())
+      return {
+        updated: new Date().toLocaleDateString('sv-SE'),
+        subvention: {
+          intro:    fVal('asso-sub-intro').trim(),
+          deadline: fVal('asso-sub-deadline').trim(),
+          pdf_url:  fVal('asso-sub-pdf').trim(),
+        },
+        associations: clean(collectList('asso-list',  ASSO_FIELDS)),
+        clubs:        clean(collectList('asso-clubs', ASSO_FIELDS)),
+      }
+    }
+
+    /* ── 19. Commerces & artisans ── */
+    const COMMERCE_CATS = [
+      {v:'alimentation', l:'Alimentation'},
+      {v:'restaurant',   l:'Restaurants'},
+      {v:'service',      l:'Services'},
+      {v:'sante',        l:'Santé & beauté'},
+    ]
+    const COMMERCE_FIELDS = [
+      {key:'name',           label:'Nom',                                          type:'text'},
+      {key:'category',       label:'Catégorie (filtre de la page)',                type:'choice', opts:COMMERCE_CATS, default:'service'},
+      {key:'label',          label:'Sous-titre (ex : Boulangerie)',                type:'text'},
+      {key:'icon',           label:'Icône',                                        type:'icon', default:'commerce'},
+      {key:'address',        label:'Adresse',                                      type:'text'},
+      {key:'home',           label:'Intervention à domicile (icône maison)',       type:'checkbox'},
+      {key:'horaires_label', label:'Titre du bloc horaires (ex : Horaires)',       type:'text'},
+      {key:'horaires',       label:'Horaires (un retour à la ligne par ligne)',    type:'textarea', rows:2},
+      {key:'closed',         label:'Mention en rouge (ex : Fermé le mercredi)',    type:'text'},
+      {key:'note',           label:'Précision en petit',                           type:'text'},
+      {key:'phones',         label:'Téléphones (un par ligne)',                    type:'textarea', rows:2},
+      {key:'email',          label:'E-mail',                                       type:'text'},
+      {key:'web_url',        label:'Site web (https://…)',                         type:'url'},
+      {key:'web_label',      label:'Texte du lien du site',                        type:'text'},
+      {key:'fb_url',         label:'Page Facebook (https://…)',                    type:'url'},
+      {key:'fb_label',       label:'Texte du lien Facebook',                       type:'text'},
+    ]
+    function renderCommerces(d) {
+      return `
+        <p class="form-hint" style="margin-bottom:10px">Utilisez ↑↓ pour réorganiser. La date « Mis à jour le » de la page est renseignée automatiquement à chaque enregistrement.</p>
+        ${listHTML('com-list', d.items||[], COMMERCE_FIELDS, 'Ajouter un commerce')}`
+    }
+    function serializeCommerces() {
+      return {
+        updated: new Date().toLocaleDateString('sv-SE'),
+        items: collectList('com-list', COMMERCE_FIELDS).filter(i => (i.name||'').trim()),
+      }
+    }
+
     /* ════════════════════════════════════════════════════════
        DISPATCH
     ════════════════════════════════════════════════════════ */
@@ -1091,6 +1294,8 @@
       transports_etudes_data:    renderTransportsEtudes,
       transports_lignes_data:    renderTransportsLignes,
       vie_quotidienne_data:      renderVieQuotidienne,
+      associations_data:         renderAssociations,
+      commerces_data:            renderCommerces,
     }
     const SERIALIZERS = {
       mot_du_maire:              serializeMotDuMaire,
@@ -1110,6 +1315,8 @@
       transports_etudes_data:    serializeTransportsEtudes,
       transports_lignes_data:    serializeTransportsLignes,
       vie_quotidienne_data:      serializeVieQuotidienne,
+      associations_data:         serializeAssociations,
+      commerces_data:            serializeCommerces,
     }
 
     /* ════════════════════════════════════════════════════════
@@ -1279,6 +1486,15 @@
 
         case 'vie_quotidienne_data':
           initListEditor('vq-list', VQ_FIELDS)
+          break
+
+        case 'associations_data':
+          initListEditor('asso-list',  ASSO_FIELDS)
+          initListEditor('asso-clubs', ASSO_FIELDS)
+          break
+
+        case 'commerces_data':
+          initListEditor('com-list', COMMERCE_FIELDS)
           break
       }
     }
@@ -1538,6 +1754,30 @@
     document.getElementById('editor-form-body')?.addEventListener('drop', e => {
       const z = e.target.closest('.upload-zone')
       if (z) { e.preventDefault(); z.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) uzUpload(f, z) }
+    })
+
+    document.getElementById('editor-form-body')?.addEventListener('click', e => {
+      const dot = e.target.closest('.color-dot')
+      if (!dot) return
+      const wrap = dot.closest('.color-pick')
+      wrap.querySelector('input[type="hidden"]').value = dot.dataset.color
+      wrap.querySelectorAll('.color-dot').forEach(d => {
+        d.style.cssText = colorDotStyle(COLOR_CHOICES.find(c => c.v === d.dataset.color), d === dot)
+      })
+      isDirty = true
+    })
+
+    document.getElementById('editor-form-body')?.addEventListener('click', e => {
+      const pill = e.target.closest('.choice-pill')
+      if (pill) {
+        const wrap = pill.closest('.choice-pick')
+        wrap.querySelector('input[type="hidden"]').value = pill.dataset.value
+        wrap.querySelectorAll('.choice-pill').forEach(p => { p.style.cssText = choicePillStyle(p === pill) })
+        isDirty = true
+        return
+      }
+      const trig = e.target.closest('.icon-trigger')
+      if (trig) openIconPicker(trig)
     })
 
     // ─── CAPTURE DES MODIFICATIONS GLOBALISÉE ───

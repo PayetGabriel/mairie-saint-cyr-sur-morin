@@ -873,6 +873,9 @@
       
       btn.classList.add('active');
       document.getElementById('pane-' + btn.dataset.pane).classList.add('active');
+
+      const idx = [...document.querySelectorAll('.tab-btn')].indexOf(btn);
+      history.replaceState(null, '', idx > 0 ? '#tab-' + idx : location.pathname + location.search);
     });
   });
 
@@ -894,7 +897,8 @@
       
       if (allTabs[tabIndex]) {
         allTabs[tabIndex].click();
-        allTabs[tabIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const nav = performance.getEntriesByType('navigation')[0];
+        if (!nav || nav.type !== 'reload') allTabs[tabIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
   }

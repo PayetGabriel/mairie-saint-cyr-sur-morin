@@ -1,5 +1,6 @@
 // js/site-content-loader.js
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+import { commerceIconSVG } from './commerce-icons.js'
 
 const SUPABASE_URL = 'https://eyjooultejiibshzvztm.supabase.co'
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5am9vdWx0ZWppaWJzaHp2enRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMjkzMDksImV4cCI6MjA5NzkwNTMwOX0.G69SkW-FpvP5RGsF6MhfXa3Jl-_OxHbfYURNo9Hqcvw'
@@ -52,6 +53,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initTraitsUnion()
   initMotDuMaire()
   initMediathequeEvents()
+  initAssociations()
+  initCommerces()
 })
 
 /**
@@ -2183,5 +2186,249 @@ function bindNewReveals(parentContainer) {
         parentContainer.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'))
       }
     }, 100)
+  }
+}
+
+/**
+ * 25. Gestion de la page Associations & clubs (cartes + dossier de subvention)
+ */
+const ASSO_SVG = {
+  user:  `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  mail:  `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
+  phone: `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.27h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 8.91a16 16 0 0 0 6 6l.81-.81a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+  web:   `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+  clock: `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`
+}
+
+function assoEsc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+// N'accepte que http(s) pour les liens saisis dans l'éditeur
+function assoSafeUrl(u) {
+  const v = String(u ?? '').trim()
+  return /^https?:\/\//i.test(v) ? v : ''
+}
+
+const ASSO_COLORS = {
+  vert:   'background: var(--vert-pale); color: var(--vert);',
+  jaune:  'background: var(--jaune-pale); color: var(--jaune-bois);',
+  bleu:   'background: var(--bleu-pale); color: var(--bleu);',
+  rouge:  'background: var(--rouge-pale); color: var(--rouge);',
+  violet: 'background: var(--violet-pale); color: var(--violet);'
+}
+
+function buildAssoCard(a) {
+  const name   = String(a.name || '').trim()
+  const letter = (String(a.letter || '').trim() || name.replace(/^(l[ae]s?|l'|un|une|des)\s*/i, '').charAt(0) || name.charAt(0)).toUpperCase()
+
+  const items = []
+  if (a.contact) items.push(`<div class="asso-contact-item">${ASSO_SVG.user}${assoEsc(a.contact)}</div>`)
+
+  const email = String(a.email || '').trim()
+  if (email) items.push(`<div class="asso-contact-item">${ASSO_SVG.mail}<a href="mailto:${assoEsc(email)}">${assoEsc(email)}</a></div>`)
+
+  const phones = String(a.phones || '').split('/').map(p => p.trim()).filter(Boolean)
+  if (phones.length) {
+    const links = phones.map(p => `<a href="tel:${assoEsc(p.replace(/[^\d+]/g, ''))}">${assoEsc(p)}</a>`).join(' / ')
+    items.push(`<div class="asso-contact-item">${ASSO_SVG.phone}${links}</div>`)
+  }
+
+  const web = assoSafeUrl(a.web)
+  if (web) {
+    const label = web.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')
+    items.push(`<div class="asso-contact-item">${ASSO_SVG.web}<a href="${assoEsc(web)}" target="_blank" rel="noopener">${assoEsc(label)}</a></div>`)
+  }
+
+  const horaire = String(a.horaire || '').trim()
+  const horaireHTML = horaire
+    ? `<div class="asso-horaire">${ASSO_SVG.clock}${horaire.split('\n').map(l => assoEsc(l.trim())).filter(Boolean).join('<br/>')}</div>`
+    : ''
+
+  return `
+        <div class="asso-card reveal">
+          <div class="asso-card-head">
+            <div class="asso-letter"${ASSO_COLORS[a.color] ? ` style="${ASSO_COLORS[a.color]}"` : ''}>${assoEsc(letter)}</div>
+            <div class="asso-title-block">
+              <div class="asso-name">${assoEsc(name)}</div>
+              ${a.fullname ? `<div class="asso-fullname">${assoEsc(a.fullname)}</div>` : ''}
+            </div>
+          </div>
+          ${a.desc ? `<div class="asso-desc">${assoEsc(a.desc)}</div>` : ''}
+          ${(items.length || horaireHTML) ? `<div class="asso-contact">${items.join('')}${horaireHTML}</div>` : ''}
+        </div>`
+}
+
+async function initAssociations() {
+  const paneAsso  = document.getElementById('tab-associations')
+  const paneClubs = document.getElementById('tab-clubs')
+  const subvCard  = document.querySelector('.subv-doc-card')
+  if (!paneAsso && !paneClubs && !subvCard) return
+
+  try {
+    const { data, error } = await supabase
+      .from('site_content')
+      .select('value')
+      .eq('key', 'associations_data')
+      .single()
+
+    if (error) throw error
+    if (!data || !data.value) return
+
+    const { updated, subvention, associations, clubs } = data.value
+
+    // Date de mise à jour (format long français)
+    let dateTxt = ''
+    if (updated) {
+      const dt = new Date(updated + 'T12:00:00')
+      if (!isNaN(dt)) dateTxt = dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+    }
+
+    const fillPane = (pane, list, countLabel) => {
+      if (!pane || !Array.isArray(list)) return
+      const grid = pane.querySelector('.asso-grid')
+      if (grid) {
+        grid.innerHTML = list.map(buildAssoCard).join('')
+        bindNewReveals(grid)
+      }
+      const pill = pane.querySelector('.count-pill')
+      if (pill) {
+        const svg = pill.querySelector('svg')
+        pill.textContent = ''
+        if (svg) pill.appendChild(svg)
+        pill.appendChild(document.createTextNode(' ' + countLabel(list.length)))
+      }
+      const upd = pane.querySelector('.count-row > span')
+      if (upd && dateTxt) upd.textContent = `Mis à jour le ${dateTxt}`
+    }
+
+    fillPane(paneAsso,  associations, n => `${n} association${n > 1 ? 's' : ''}`)
+    fillPane(paneClubs, clubs,        n => `${n} club${n > 1 ? 's' : ''} sportif${n > 1 ? 's' : ''}`)
+
+    // Dossier de demande de subvention
+    if (subvCard && subvention) {
+      const intro = subvCard.querySelector(':scope > p')
+      if (intro && subvention.intro) intro.textContent = subvention.intro
+
+      const dl = subvCard.querySelector('.subv-deadline')
+      if (dl && subvention.deadline) {
+        const svg = dl.querySelector('svg')
+        dl.textContent = ''
+        if (svg) dl.appendChild(svg)
+        dl.appendChild(document.createTextNode(` Date limite : ${subvention.deadline}`))
+      }
+
+      const btn = subvCard.querySelector('a.btn')
+      const pdf = String(subvention.pdf_url || '').trim()
+      if (btn) {
+        btn.removeAttribute('download')
+        if (pdf && (pdf.startsWith('/uploads/') || assoSafeUrl(pdf))) btn.setAttribute('href', pdf)
+        else btn.style.display = 'none'
+      }
+    }
+  } catch (err) {
+    console.error("Erreur lors du chargement des associations et clubs:", err.message)
+  }
+}
+
+/**
+ * 26. Gestion de la page Commerces & artisans
+ */
+const COM_SVG = {
+  pin:   `<svg width="13" height="13" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+  home:  `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+  phone: `<svg width="14" height="14" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.27h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 8.91a16 16 0 0 0 6 6l.81-.81a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+  mail:  `<svg width="14" height="14" fill="none" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
+  web:   `<svg width="14" height="14" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+  fb:    `<svg width="14" height="14" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>`
+}
+
+function comEsc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+function comSafeUrl(u) {
+  const v = String(u ?? '').trim()
+  return /^https?:\/\//i.test(v) ? v : ''
+}
+
+function buildCommerceCard(c) {
+  const cats = ['alimentation', 'restaurant', 'service', 'sante']
+  const cat  = cats.includes(c.category) ? c.category : 'service'
+
+  const address = String(c.address || '').trim()
+  const addressHTML = address
+    ? `<div class="commerce-address">${c.home ? COM_SVG.home : COM_SVG.pin}${comEsc(address)}</div>`
+    : ''
+
+  const horaires = String(c.horaires || '').trim()
+  const closed   = String(c.closed || '').trim()
+  const note     = String(c.note || '').trim()
+  const horairesHTML = (horaires || closed || note) ? `
+          <div class="commerce-horaires">
+            ${(horaires || c.horaires_label) ? `<span class="label">${comEsc(String(c.horaires_label || '').trim() || 'Horaires')}</span>` : ''}
+            ${horaires.split('\n').map(l => comEsc(l.trim())).filter(Boolean).join('<br/>')}
+            ${closed ? `<div class="commerce-closed">${comEsc(closed)}</div>` : ''}
+            ${note ? `<div style="font-size: 0.8rem; color: var(--gris); margin-top: 0.4rem;">${comEsc(note)}</div>` : ''}
+          </div>` : ''
+
+  const phonesHTML = String(c.phones || '').split('\n').map(p => p.trim()).filter(Boolean).map(p =>
+    `<div class="commerce-tel"><a href="tel:${comEsc(p.replace(/[^\d+]/g, ''))}">${COM_SVG.phone}${comEsc(p)}</a></div>`).join('')
+
+  const email = String(c.email || '').trim()
+  const emailHTML = email ? `<div class="commerce-email"><a href="mailto:${comEsc(email)}">${COM_SVG.mail}${comEsc(email)}</a></div>` : ''
+
+  const web = comSafeUrl(c.web_url)
+  const webHTML = web ? `<div class="commerce-web"><a href="${comEsc(web)}" target="_blank" rel="noopener">${COM_SVG.web}${comEsc(String(c.web_label || '').trim() || web.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a></div>` : ''
+
+  const fb = comSafeUrl(c.fb_url)
+  const fbHTML = fb ? `<div class="commerce-fb"><a href="${comEsc(fb)}" target="_blank" rel="noopener">${COM_SVG.fb}${comEsc(String(c.fb_label || '').trim() || 'Page Facebook')}</a></div>` : ''
+
+  const meta = horairesHTML + phonesHTML + emailHTML + webHTML + fbHTML
+
+  return `
+      <div class="commerce-card reveal" data-cat="${cat}">
+        <div class="commerce-header">
+          <div class="commerce-icon">${commerceIconSVG(c.icon)}</div>
+          <div class="commerce-title-block">
+            <div class="commerce-category">${comEsc(c.label)}</div>
+            <div class="commerce-name">${comEsc(c.name)}</div>
+          </div>
+        </div>
+        ${addressHTML}
+        ${meta ? `<div class="commerce-meta">${meta}</div>` : ''}
+      </div>`
+}
+
+async function initCommerces() {
+  const grid = document.getElementById('commerces-grid')
+  if (!grid) return
+
+  try {
+    const { data, error } = await supabase
+      .from('site_content')
+      .select('value')
+      .eq('key', 'commerces_data')
+      .single()
+
+    if (error) throw error
+    if (!data || !data.value || !Array.isArray(data.value.items)) return
+
+    grid.innerHTML = data.value.items.map(buildCommerceCard).join('')
+    bindNewReveals(grid)
+
+    const { updated } = data.value
+    if (updated) {
+      const dt = new Date(updated + 'T12:00:00')
+      const badge = document.querySelector('.update-badge')
+      if (badge && !isNaN(dt)) {
+        const svg = badge.querySelector('svg')
+        badge.textContent = ''
+        if (svg) badge.appendChild(svg)
+        badge.appendChild(document.createTextNode(' Mis à jour le ' + dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })))
+      }
+    }
+  } catch (err) {
+    console.error("Erreur lors du chargement des commerces:", err.message)
   }
 }
