@@ -67,7 +67,7 @@
         <div class="card">
           <div class="card-body" style="padding:0">
             <div class="table-wrap">
-              <table>
+              <table class="users-table">
                 <thead>
                   <tr>
                     <th>Utilisateur</th>
@@ -321,7 +321,7 @@
 
     const activePerms = PERM_KEYS.filter(k => user[k]).map(k => PERMISSIONS[k])
     const permText    = isAdmin(user)
-      ? '<span style="font-size:11px;color:var(--vert-clair)">Accès complet</span>'
+      ? '<span style="font-size:11px;color:var(--vert-texte)">Accès complet</span>'
       : activePerms.length > 0
         ? `<span class="perm-names">${activePerms.join(', ')}</span>`
         : '<span class="perm-names">Aucune</span>'

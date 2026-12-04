@@ -593,7 +593,7 @@
     import { supabase } from '/admin/js/supabase-config.js'
     import {
       requireAuth, buildSidebar, showToast,
-      openModal, closeModal, initModals, isAdmin,
+      openModal, closeModal, initModals, isAdmin, confirmDialog,
     } from '/admin/js/auth-guard.js'
 
     /* ── Constantes ── */
@@ -1031,7 +1031,7 @@
           <td style="font-weight:500">${fmtDate(c.date_conseil)}</td>
           <td class="hide-mobile">
             ${c.document_url
-              ? `<a href="${escH(safeFileHref(c.document_url))}" target="_blank" rel="noopener" style="color:var(--vert-clair);font-size:13px">Voir le document ↗</a>`
+              ? `<a href="${escH(safeFileHref(c.document_url))}" target="_blank" rel="noopener" style="color:var(--vert-texte);font-size:13px">Voir le document ↗</a>`
               : '<span class="text-muted text-sm">—</span>'}
           </td>
           <td>${statusBadge(c.is_draft)}</td>
@@ -1416,8 +1416,14 @@
         }
       })
 
-      document.getElementById('btn-back').addEventListener('click', () => {
-        if (isDirty && !confirm("Attention : Vous avez des modifications non enregistrées. Voulez-vous vraiment quitter et perdre vos modifications ?")) {
+      document.getElementById('btn-back').addEventListener('click', async () => {
+        if (isDirty && !(await confirmDialog({
+          title: 'Modifications non enregistrées',
+          message: 'Les modifications de cet élément seront perdues si vous quittez.',
+          confirmLabel: 'Quitter sans enregistrer',
+          cancelLabel: 'Rester ici',
+          danger: true
+        }))) {
           return
         }
         isDirty = false
@@ -1426,8 +1432,14 @@
       document.getElementById('btn-save-draft').addEventListener('click', () => saveArticle(true))
       document.getElementById('btn-publish').addEventListener('click',    () => saveArticle(false))
 
-      document.getElementById('btn-back-media').addEventListener('click', () => {
-        if (isDirty && !confirm("Attention : Vous avez des modifications non enregistrées. Voulez-vous vraiment quitter et perdre vos modifications ?")) {
+      document.getElementById('btn-back-media').addEventListener('click', async () => {
+        if (isDirty && !(await confirmDialog({
+          title: 'Modifications non enregistrées',
+          message: 'Les modifications de cet élément seront perdues si vous quittez.',
+          confirmLabel: 'Quitter sans enregistrer',
+          cancelLabel: 'Rester ici',
+          danger: true
+        }))) {
           return
         }
         isDirty = false

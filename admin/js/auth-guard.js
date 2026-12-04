@@ -307,6 +307,53 @@ export function closeModal(id) {
   if (el) el.classList.remove('open')
 }
 
+/* Confirmation maison (remplace confirm() natif) — renvoie une promesse true / false */
+export function confirmDialog({ title = 'Confirmation', message = '', confirmLabel = 'Confirmer', cancelLabel = 'Annuler', danger = false } = {}) {
+  return new Promise(resolve => {
+    const previous = document.activeElement
+    const backdrop = document.createElement('div')
+    backdrop.className = 'modal-backdrop'
+    backdrop.setAttribute('role', 'alertdialog')
+    backdrop.setAttribute('aria-modal', 'true')
+    backdrop.setAttribute('aria-labelledby', 'confirm-title')
+    backdrop.setAttribute('aria-describedby', 'confirm-msg')
+    backdrop.innerHTML = `
+      <div class="modal" style="max-width:420px">
+        <div class="modal-header"><h2 class="modal-title" id="confirm-title">${escHtml(title)}</h2></div>
+        <div class="modal-body"><p id="confirm-msg" style="font-size:13.5px;line-height:1.6">${escHtml(message)}</p></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-act="cancel">${escHtml(cancelLabel)}</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-act="ok">${escHtml(confirmLabel)}</button>
+        </div>
+      </div>`
+    document.body.appendChild(backdrop)
+    requestAnimationFrame(() => requestAnimationFrame(() => backdrop.classList.add('open')))
+
+    const buttons = [...backdrop.querySelectorAll('button')]
+    const close = result => {
+      document.removeEventListener('keydown', onKey, true)
+      backdrop.classList.remove('open')
+      setTimeout(() => backdrop.remove(), 200)
+      previous?.focus?.()
+      resolve(result)
+    }
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return }
+      if (e.key !== 'Tab') return
+      const first = buttons[0], last = buttons[buttons.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey, true)
+    backdrop.addEventListener('click', e => {
+      if (e.target === backdrop) close(false)
+      const act = e.target.closest('[data-act]')?.dataset.act
+      if (act) close(act === 'ok')
+    })
+    buttons[0].focus()
+  })
+}
+
 /* Initialiser les fermetures de modals (data-close + backdrop + Escape) */
 export function initModals() {
   document.querySelectorAll('[data-close]').forEach(btn => {
