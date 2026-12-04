@@ -667,6 +667,19 @@
       })
     }
 
+    /* Anime le changement de place des éléments (technique FLIP) */
+    function liFlip(c, mutate) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const els = liItems(c).filter(i => !i.classList.contains('li-filtered'))
+      const first = new Map(els.map(e => [e, e.getBoundingClientRect().top]))
+      mutate()
+      if (reduce) return
+      els.forEach(e => {
+        const dy = first.get(e) - e.getBoundingClientRect().top
+        if (dy) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' })
+      })
+    }
+
     /* Glisser-déposer (souris et tactile) */
     function liDragStart(e, item, grip) {
       if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -680,8 +693,8 @@
       const place = () => {
         const sibs = [...c.querySelectorAll(':scope > .list-item:not(.li-dragging):not(.li-filtered)')]
         const target = sibs.find(s => { const r = s.getBoundingClientRect(); return y < r.top + r.height / 2 })
-        if (target) { if (item.nextElementSibling !== target) c.insertBefore(item, target) }
-        else if (c.lastElementChild !== item) c.appendChild(item)
+        if (target) { if (item.nextElementSibling !== target) liFlip(c, () => c.insertBefore(item, target)) }
+        else if (c.lastElementChild !== item) liFlip(c, () => c.appendChild(item))
       }
       const loop = () => {
         const edge = 70, bottom = window.innerHeight - 110
@@ -719,7 +732,7 @@
       let sib = up ? item.previousElementSibling : item.nextElementSibling
       while (sib && sib.classList.contains('li-filtered')) sib = up ? sib.previousElementSibling : sib.nextElementSibling
       if (!sib?.classList.contains('list-item')) return
-      if (up) c.insertBefore(item, sib); else c.insertBefore(sib, item)
+      liFlip(c, () => { if (up) c.insertBefore(item, sib); else c.insertBefore(sib, item) })
       const all = liItems(c)
       grip.focus()
       liMarkDirty(item)
