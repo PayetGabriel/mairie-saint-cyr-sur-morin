@@ -2383,9 +2383,9 @@ function comSafeUrl(u) {
   return /^https?:\/\//i.test(v) ? v : ''
 }
 
-function buildCommerceCard(c) {
-  const cats = ['alimentation', 'restaurant', 'service', 'sante']
-  const cat  = cats.includes(c.category) ? c.category : 'service'
+function buildCommerceCard(c, cats) {
+  const ids = (cats && cats.length) ? cats.map(x => x.id) : ['alimentation', 'restaurant', 'service', 'sante']
+  const cat = ids.includes(c.category) ? c.category : (cats && cats.length ? ids[0] : 'service')
 
   const address = String(c.address || '').trim()
   const addressHTML = address
@@ -2445,7 +2445,15 @@ async function initCommerces() {
     if (error) throw error
     if (!data || !data.value || !Array.isArray(data.value.items)) return
 
-    grid.innerHTML = data.value.items.map(buildCommerceCard).join('')
+    // Filtre : généré depuis les catégories de l'éditeur (sinon boutons de la page)
+    const cats = Array.isArray(data.value.categories) ? data.value.categories.filter(c => c && c.id && c.label) : []
+    const bar = document.getElementById('filter-bar')
+    if (bar && cats.length) {
+      bar.innerHTML = `<button class="filter-btn active" data-cat="all">Tous</button>` +
+        cats.map(c => `<button class="filter-btn" data-cat="${comEsc(c.id)}">${comEsc(c.label)}</button>`).join('')
+    }
+
+    grid.innerHTML = data.value.items.map(c => buildCommerceCard(c, cats)).join('')
     bindNewReveals(grid)
 
     const { updated } = data.value

@@ -368,22 +368,16 @@
     .then(r => r.text())
     .then(d => { document.getElementById('footer-placeholder').innerHTML = d; });
 
-  // Filtre catégories
-  const filterBtns = document.querySelectorAll('.filter-btn');
+  // Filtre catégories (les boutons peuvent être générés après coup)
+  document.getElementById('filter-bar').addEventListener('click', e => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
 
-  filterBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      filterBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      const cat = btn.dataset.cat;
-      document.querySelectorAll('.commerce-card').forEach(card => {
-        if (cat === 'all' || card.dataset.cat === cat) {
-          card.style.display = 'flex';
-        } else {
-          card.style.display = 'none';
-        }
-      });
+    const cat = btn.dataset.cat;
+    document.querySelectorAll('.commerce-card').forEach(card => {
+      card.style.display = (cat === 'all' || card.dataset.cat === cat) ? 'flex' : 'none';
     });
   });
 </script>

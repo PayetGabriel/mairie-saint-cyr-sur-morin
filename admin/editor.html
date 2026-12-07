@@ -340,6 +340,7 @@
           <label class="toggle"><input type="checkbox" data-field="${f.key}" ${v?'checked':''}><span class="toggle-slider"></span></label>
           <label class="form-label">${f.label}</label>
         </div>`
+      if (f.type === 'hidden') return `<input type="hidden" data-field="${f.key}" value="${escAttr(String(v))}">`
       if (f.type === 'color') return `
         <div class="fi-g">
           <label class="form-label">${f.label}</label>
@@ -1584,15 +1585,24 @@
     }
 
     /* ── 19. Commerces & artisans ── */
-    const COMMERCE_CATS = [
-      {v:'alimentation', l:'Alimentation'},
-      {v:'restaurant',   l:'Restaurants'},
-      {v:'service',      l:'Services'},
-      {v:'sante',        l:'Santé & beauté'},
+    const COMMERCE_CATS_DEFAULT = [
+      {id:'alimentation', label:'Alimentation'},
+      {id:'restaurant',   label:'Restaurants'},
+      {id:'service',      label:'Services'},
+      {id:'sante',        label:'Santé & beauté'},
     ]
+    const COM_CAT_FIELDS = [
+      {key:'label', label:'Nom de la catégorie', type:'text'},
+      {key:'id',    type:'hidden'},
+    ]
+    const comCatsOf = d => (Array.isArray(d?.categories) && d.categories.length) ? d.categories : COMMERCE_CATS_DEFAULT
+    let comCatsCur = COMMERCE_CATS_DEFAULT
+    const commerceFields = cats => COMMERCE_FIELDS.map(f => f.key === 'category'
+      ? {...f, opts: cats.map(c => ({v:c.id, l:c.label})), default: cats[0]?.id || ''}
+      : f)
     const COMMERCE_FIELDS = [
       {key:'name',           label:'Nom',                                          type:'text'},
-      {key:'category',       label:'Catégorie (filtre de la page)',                type:'choice', opts:COMMERCE_CATS, default:'service'},
+      {key:'category',       label:'Catégorie (filtre de la page)',                type:'choice', opts:[], default:'service'},
       {key:'label',          label:'Sous-titre (ex : Boulangerie)',                type:'text'},
       {key:'icon',           label:'Icône',                                        type:'icon', default:'commerce'},
       {key:'address',        label:'Adresse',                                      type:'text'},
@@ -1609,14 +1619,36 @@
       {key:'fb_label',       label:'Texte du lien Facebook',                       type:'text'},
     ]
     function renderCommerces(d) {
+      comCatsCur = comCatsOf(d)
       return `
+        ${edHd('Catégories du filtre')}
+        <p class="form-hint" style="margin-bottom:10px">Boutons de filtre affichés en haut de la page. Après ajout ou renommage, enregistrez : la liste des catégories proposée pour chaque commerce se met alors à jour.</p>
+        ${listHTML('com-cats', comCatsCur, COM_CAT_FIELDS, 'Ajouter une catégorie')}
+        ${edHd('Commerces & artisans')}
         <p class="form-hint" style="margin-bottom:10px">Glissez la poignée pour réorganiser. La date « Mis à jour le » de la page est renseignée automatiquement à chaque enregistrement.</p>
-        ${listHTML('com-list', d.items||[], COMMERCE_FIELDS, 'Ajouter un commerce')}`
+        ${listHTML('com-list', d.items||[], commerceFields(comCatsCur), 'Ajouter un commerce')}`
     }
+    const comSlug = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'') || 'categorie'
     function serializeCommerces() {
+      const used = new Set()
+      const categories = collectList('com-cats', COM_CAT_FIELDS)
+        .map(c => ({label:(c.label||'').trim(), id:(c.id||'').trim()}))
+        .filter(c => c.label)
+        .map(c => {
+          let id = c.id || comSlug(c.label), n = 2
+          while (used.has(id)) id = (c.id || comSlug(c.label)) + '-' + n++
+          used.add(id)
+          return {id, label:c.label}
+        })
+      if (!categories.length) throw new Error('Ajoutez au moins une catégorie.')
+      const ids = new Set(categories.map(c => c.id))
+      const items = collectList('com-list', commerceFields(comCatsCur))
+        .filter(i => (i.name||'').trim())
+        .map(i => ({...i, category: ids.has(i.category) ? i.category : categories[0].id}))
       return {
         updated: new Date().toLocaleDateString('sv-SE'),
-        items: collectList('com-list', COMMERCE_FIELDS).filter(i => (i.name||'').trim()),
+        categories,
+        items,
       }
     }
 
@@ -1839,7 +1871,8 @@
           break
 
         case 'commerces_data':
-          initListEditor('com-list', COMMERCE_FIELDS)
+          initListEditor('com-cats', COM_CAT_FIELDS)
+          initListEditor('com-list', commerceFields(comCatsCur))
           break
       }
     }
@@ -1943,6 +1976,13 @@
       allContent[currentKey] = newData
       currentData = newData
       showToast('Contenu enregistré.')
+      /* les catégories peuvent avoir changé : on réaffiche pour mettre à jour les choix des commerces */
+      if (currentKey === 'commerces_data') {
+        document.getElementById('editor-form-body').innerHTML = RENDERERS.commerces_data(newData)
+        liUndoGen++
+        liSyncAll(true)
+        requestAnimationFrame(() => initEditorBehavior('commerces_data', newData))
+      }
       
       // ─── RÉINITIALISATION DU FLAG APRÈS SAUVEGARDE RÉUSSIE ───
       setDirty(false)
