@@ -101,24 +101,24 @@
         {key:'permanences_data', label:'Horaires & Permanences'},
       ]},
       { label:'Vie Pratique', perm:'can_manage_vie_pratique', pages:[
-        {key:'dechets_data',         label:'Collecte des déchets'},
-        {key:'etat_civil_data',      label:'État Civil'},
-        {key:'salle_polyvalente_data',label:'Salle Polyvalente'},
-        {key:'transports_lignes_data',label:'Transports en commun'},
-        {key:'vie_quotidienne_data',  label:'Numéros utiles'},
+        {key:'etat_civil_data',       label:'État Civil'},
+        {key:'dechets_data',          label:'Collecte des déchets'},
+        {key:'transports_lignes_data',label:'Transports'},
         {key:'commerces_data',        label:'Commerces & artisans'},
+        {key:'vie_quotidienne_data',  label:'Numéros utiles'},
+        {key:'salle_polyvalente_data',label:'Salle Polyvalente'},
       ]},
       { label:'Urbanisme', perm:'can_manage_urbanisme', pages:[
-        {key:'eau_assainissement_data',label:'Eau & Assainissement'},
         {key:'permis_travaux_data',    label:'Permis & Travaux'},
         {key:'plu_data',              label:'PLU'},
+        {key:'eau_assainissement_data',label:'Eau & Assainissement'},
       ]},
       { label:'SIVU', perm:'can_manage_sivu', pages:[
-        {key:'sivu_infos_data',        label:'Infos SIVU'},
-        {key:'cantine_data',           label:'Cantine'},
-        {key:'inscriptions_data',      label:'Inscriptions'},
-        {key:'transports_etudes_data', label:'Transports & Études'},
         {key:'sivu_practical_data',    label:'Documents SIVU'},
+        {key:'cantine_data',           label:'Cantine'},
+        {key:'transports_etudes_data', label:'Transports & Études'},
+        {key:'inscriptions_data',      label:'Inscriptions'},
+        {key:'sivu_infos_data',        label:'Infos SIVU'},
       ]},
       { label:'Vie Locale', perm:'can_manage_vie_locale', pages:[
         {key:'scolarite_periscolaire_data',label:'Scolarité & Périscolaire'},
@@ -1351,11 +1351,9 @@
     }
 
     /* ── 12. Scolarité & Périscolaire ── */
-    const SCOL_LIGNE_FIELDS=[{key:'id',label:'N° ligne',type:'text'},{key:'name',label:'Nom',type:'text'},{key:'dessert',label:'Desserte',type:'text'},{key:'url',label:'Lien',type:'url'},{key:'img_url',label:'Image',type:'url',upload:'image'}]
     function renderScolarite(d) {
       const ec = d.ecoles || {}; const mat = ec.maternelle||{}; const elem = ec.elementaire||{}
       const fr = d.familles_rurales || {}
-      const tr = d.transports_scolaires || {}
       return `
         ${edHd('École Maternelle')}
         ${fld('scol-mat-name','Directeur·trice', mat.name||'')}
@@ -1372,10 +1370,8 @@
         ${ta('scol-fr-tarifs','Informations tarifs', fr.infos_tarifs||'')}
         ${ta('scol-fr-perisco','Horaires périscolaire', fr.horaires_perisco||'')}
         ${ta('scol-fr-merc','Horaires mercredis/vacances', fr.horaires_mercredis_vacances||'')}
-        ${edHd('Lignes — vers Coulommiers')}
-        ${listHTML('scol-tr-coul', tr.coulommiers||[], SCOL_LIGNE_FIELDS, 'Ajouter une ligne')}
-        ${edHd('Lignes — vers La Ferté / Villeneuve')}
-        ${listHTML('scol-tr-fert', tr.la_ferte_villeneuve||[], SCOL_LIGNE_FIELDS, 'Ajouter une ligne')}`
+        ${edHd('Transports scolaires')}
+        <p class="form-hint">Les lignes de bus affichées sur cette page se gèrent dans la rubrique <b>Transports</b> (Vie Pratique) : choisissez le bloc « La Ferté / Villeneuve » ou « Coulommiers » pour chaque ligne.</p>`
     }
     function serializeScolarite() {
       const mat  = currentData?.ecoles?.maternelle||{}
@@ -1388,7 +1384,8 @@
         },
         updated_at: fVal('scol-updated'),
         familles_rurales:{...fr,tel_formated:fVal('scol-fr-tel'),tel:(fVal('scol-fr-tel')||'').replace(/\D/g,''),description:fVal('scol-fr-desc'),infos_tarifs:fVal('scol-fr-tarifs'),horaires_perisco:fVal('scol-fr-perisco'),horaires_mercredis_vacances:fVal('scol-fr-merc')},
-        transports_scolaires:{coulommiers:collectList('scol-tr-coul',SCOL_LIGNE_FIELDS),la_ferte_villeneuve:collectList('scol-tr-fert',SCOL_LIGNE_FIELDS)},
+        // anciennes lignes conservées telles quelles (secours si le catalogue Transports est vide)
+        transports_scolaires: currentData?.transports_scolaires,
       }
     }
 
@@ -1512,19 +1509,31 @@
       }
     }
 
-    /* ── 16. Transports en commun (lignes) ── */
+    /* ── 16. Transports (catalogue des lignes de bus) ── */
     const TR_LIGNE_FIELDS=[
       {key:'id',label:'N° de ligne',type:'text'},
       {key:'name',label:'Nom',type:'text'},
       {key:'dessert',label:'Desserte',type:'text'},
       {key:'url',label:'Lien officiel',type:'url'},
       {key:'img_url',label:'Image plan',type:'url',upload:'image'},
-      {key:'badge_type',label:'Type',type:'select',opts:[{v:'reguliere',l:'Régulière'},{v:'scolaire',l:'Scolaire'}]},
+      {key:'badge_type',label:'Type de ligne',type:'choice',default:'reguliere',opts:[{v:'reguliere',l:'Régulière'},{v:'scolaire',l:'Scolaire'}]},
+      {key:'show_transports',label:'Afficher sur la page Transports',type:'checkbox',default:true},
+      {key:'show_scolarite',label:'Afficher sur la page Scolarité & Périscolaire',type:'choice',default:'',opts:[{v:'',l:'Non'},{v:'la_ferte',l:'Bloc La Ferté / Villeneuve'},{v:'coulommiers',l:'Bloc Coulommiers'}]},
+      {key:'dessert_scolaire',label:'Desserte sur la page Scolarité (si différente)',type:'text'},
+      {key:'show_decouvrir',label:'Ligne indiquée dans la page Découvrir (Tourisme)',type:'checkbox',default:false},
     ]
     function renderTransportsLignes(d) {
-      return `${edHd('Lignes de bus')}${listHTML('trl-lignes', d.lignes||[], TR_LIGNE_FIELDS, 'Ajouter une ligne')}`
+      return `${edHd('Lignes de bus')}
+        <p class="form-hint" style="margin-bottom:10px">Une seule liste pour tout le site. Pour chaque ligne, choisissez les pages où elle s'affiche. Une seule ligne devrait être cochée pour la page Découvrir : son numéro est repris dans le texte d'accès au musée.</p>
+        ${listHTML('trl-lignes', d.lignes||[], TR_LIGNE_FIELDS, 'Ajouter une ligne')}`
     }
-    function serializeTransportsLignes() { return {lignes: collectList('trl-lignes', TR_LIGNE_FIELDS)} }
+    function serializeTransportsLignes() {
+      const lignes = collectList('trl-lignes', TR_LIGNE_FIELDS)
+      // une seule ligne pour Découvrir : la première cochée l'emporte
+      let seen = false
+      lignes.forEach(l => { if (l.show_decouvrir) { if (seen) l.show_decouvrir = false; seen = true } })
+      return {lignes}
+    }
 
     /* ── 17. Vie Quotidienne ── */
     function renderVieQuotidienne(d) {
@@ -1780,8 +1789,6 @@
         }
 
         case 'scolarite_periscolaire_data':
-          initListEditor('scol-tr-coul', SCOL_LIGNE_FIELDS)
-          initListEditor('scol-tr-fert', SCOL_LIGNE_FIELDS)
           break
 
         case 'sivu_infos_data': {
@@ -1903,6 +1910,7 @@
       document.getElementById('btn-save').disabled = false
 
       document.querySelectorAll('.cn-item').forEach(i => i.classList.toggle('active', i.dataset.key === key))
+      if (location.hash.slice(1) !== key) history.pushState(null, '', '#' + key)
 
       requestAnimationFrame(() => initEditorBehavior(key, currentData))
     }
@@ -1992,6 +2000,20 @@
       initListEnhancer()
 
       await loadAllContent()
+
+      // Routage par l'URL : #cle_de_la_page
+      const fromHash = () => {
+        const k = decodeURIComponent(location.hash.slice(1))
+        return k && document.querySelector(`.cn-item[data-key="${k}"]`) ? k : null
+      }
+      const first = fromHash()
+      if (first) openEditor(first)
+      window.addEventListener('hashchange', async () => {
+        const k = fromHash()
+        if (k && k !== currentKey) await openEditor(k)
+        // changement refusé (modifications non enregistrées) : on remet l'URL sur la page affichée
+        if (currentKey && location.hash.slice(1) !== currentKey) history.replaceState(null, '', '#' + currentKey)
+      })
     }
 
     /* ═══════════════════════════════════════════════════════

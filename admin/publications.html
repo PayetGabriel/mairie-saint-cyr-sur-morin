@@ -869,7 +869,10 @@
       bindButtons()
       await loadAll()
       renderCurrentList()
+      const startHash = location.hash.slice(1)
       setTab(currentTab)
+      window.addEventListener('hashchange', () => route())
+      if (startHash) route(startHash)
 
       document.getElementById('tdu-type').addEventListener('change', e => {
         document.getElementById('tdu-numero-group').style.display =
@@ -890,8 +893,18 @@
     /* ════════════════════════════════════════════════════════
        TABS
     ════════════════════════════════════════════════════════ */
+    /* ── Routage par l'URL : #articles, #arretes, #cr, #tdu, #mediatheque
+         et #articles/nouveau, #articles/12, #mediatheque/nouveau, #mediatheque/3 ── */
+    function setHash(h, forceReplace) {
+      const cur = location.hash.slice(1)
+      if (cur === h) return
+      if (forceReplace || cur === '' || cur.includes('/')) history.replaceState(null, '', '#' + h)
+      else history.pushState(null, '', '#' + h)
+    }
+
     function setTab(tab) {
       currentTab = tab
+      setHash(tab)
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab))
       ;['articles','arretes','cr','tdu','mediatheque'].forEach(t => {
         const el = document.getElementById(`list-${t}`)
@@ -903,6 +916,54 @@
         tdu:"Trait d'Union", mediatheque:'Médiathèque',
       }
       document.getElementById('mobile-title').textContent = titles[tab] || 'Publications'
+    }
+
+    const editViewOpen = () =>
+      document.getElementById('view-edit').style.display === 'block' ||
+      document.getElementById('view-edit-media').style.display === 'block'
+
+    async function route(forced) {
+      const raw = (forced ?? location.hash.slice(1)).split('/')
+      const tab = raw[0], sub = raw[1]
+      const btn = document.querySelector(`.tab-btn[data-tab="${tab}"]`)
+      if (!btn || btn.style.display === 'none') {
+        // adresse inconnue ou onglet non autorisé : on revient à l'onglet courant
+        history.replaceState(null, '', '#' + currentTab)
+        return
+      }
+      const wasEditing = editViewOpen()
+      if (wasEditing && isDirty) {
+        const ok = await confirmDialog({
+          title: 'Modifications non enregistrées',
+          message: 'Les modifications de cet élément seront perdues si vous quittez.',
+          confirmLabel: 'Quitter sans enregistrer',
+          cancelLabel: 'Rester ici',
+          danger: true
+        })
+        if (!ok) { // on remet l'URL de la page d'édition
+          history.pushState(null, '', '#' + (document.getElementById('view-edit').style.display === 'block'
+            ? 'articles/' + (editingId.articles || 'nouveau') : 'mediatheque/' + (editingId.media || 'nouveau')))
+          return
+        }
+      }
+      isDirty = false
+      if (wasEditing) {
+        document.getElementById('view-edit').style.display = 'none'
+        document.getElementById('view-edit-media').style.display = 'none'
+        document.getElementById('edit-header').style.display = 'none'
+        document.getElementById('edit-header-media').style.display = 'none'
+        document.getElementById('list-header').style.display = 'flex'
+        document.getElementById('tab-bar').style.display = 'flex'
+      }
+      if (sub && (tab === 'articles' || tab === 'mediatheque')) {
+        const table = tab === 'articles' ? 'articles' : 'media'
+        const item = sub === 'nouveau' ? null : allData[table]?.find(x => String(x.id) === sub)
+        if (sub !== 'nouveau' && !item) { setTab(tab); return }
+        currentTab = tab
+        tab === 'articles' ? openArticleEdit(item) : openMediathequeEdit(item)
+        return
+      }
+      setTab(tab)
     }
 
     function bindTabs() {
@@ -1091,6 +1152,7 @@
       })
       document.getElementById('view-edit').style.display   = 'block'
       document.getElementById('mobile-title').textContent  = art ? 'Modifier l\'article' : 'Nouvel article'
+      { const h = 'articles/' + (art ? art.id : 'nouveau'); if (location.hash.slice(1) !== h) history.pushState(null, '', '#' + h) }
 
       document.getElementById('edit-page-title').textContent = art
         ? `Modifier : ${art.titre?.slice(0,50) || ''}…`
@@ -1178,6 +1240,7 @@
       })
       document.getElementById('view-edit-media').style.display = 'block'
       document.getElementById('mobile-title').textContent      = evt ? "Modifier l'événement" : 'Nouvel événement'
+      { const h = 'mediatheque/' + (evt ? evt.id : 'nouveau'); if (location.hash.slice(1) !== h) history.pushState(null, '', '#' + h) }
       document.getElementById('edit-media-title').textContent  = evt
         ? `Modifier : ${evt.titre?.slice(0, 50) || ''}…`
         : 'Nouvel événement'

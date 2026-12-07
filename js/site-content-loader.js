@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDechets()
   initVieQuotidienne()
   initTransports()
+  initDecouvrirTransport()
   initSallePolyvalente()
   initPLU()
   initPermisTravaux()
@@ -446,56 +447,90 @@ async function initVieQuotidienne() {
 }
 
 /**
- * 6. Gestion de la page Transports (Grille des lignes de bus)
+ * 6. Catalogue des lignes de bus (une seule source : transports_lignes_data)
+ *    Chaque ligne indique où elle s'affiche : page Transports, Scolarité (bloc), Découvrir.
  */
+const LIGNE_BADGES = { reguliere: 'Régulière', scolaire: 'Scolaire' }
+let lignesCataloguePromise = null
+
+function getLignesCatalogue() {
+  if (!lignesCataloguePromise) {
+    lignesCataloguePromise = supabase
+      .from('site_content')
+      .select('value')
+      .eq('key', 'transports_lignes_data')
+      .single()
+      .then(({ data, error }) => {
+        if (error) throw error
+        return data?.value?.lignes || []
+      })
+  }
+  return lignesCataloguePromise
+}
+
+function ligneCardHTML(ligne, { badge, dessert } = {}) {
+  const type = badge || (ligne.badge_type === 'scolaire' ? 'scolaire' : 'reguliere')
+  return `
+    <div class="ligne-head">
+      <div class="ligne-num">${ligne.id}</div>
+      <div class="ligne-head-text">
+        <strong>${ligne.name || ''}</strong>
+        <span>${dessert ?? ligne.dessert ?? ''}</span>
+      </div>
+      <span class="ligne-badge ${type}">${LIGNE_BADGES[type]}</span>
+    </div>
+    <div class="ligne-plan">
+      <img src="${ligne.img_url || ''}" alt="Plan de la ligne ${ligne.id}" />
+    </div>
+    <div class="ligne-footer">
+      <a href="${ligne.url || '#'}" target="_blank" rel="noopener">
+        Horaires &amp; plan
+        ${EXTERNAL_LINK_SVG}
+      </a>
+    </div>`
+}
+
 async function initTransports() {
   const container = document.getElementById('transports-target')
   if (!container) return
 
   try {
-    const { data, error } = await supabase
-      .from('site_content')
-      .select('value')
-      .eq('key', 'transports_lignes_data')
-      .single()
+    const lignes = await getLignesCatalogue()
+    if (!lignes.length) return
 
-    if (error) throw error
-    if (!data || !data.value || !data.value.lignes) return
-
-    const listeLignes = data.value.lignes
+    // Les anciennes données (sans réglage d'affichage) restent visibles
+    const visibles = lignes.filter(l => l.show_transports !== false)
     container.innerHTML = ''
 
-    listeLignes.forEach(ligne => {
+    visibles.forEach(ligne => {
       const card = document.createElement('div')
       card.className = 'ligne-card reveal'
-      
-      card.innerHTML = `
-        <div class="ligne-head">
-          <div class="ligne-num">${ligne.id}</div>
-          <div class="ligne-head-text">
-            <strong>${ligne.name}</strong>
-            <span>${ligne.dessert}</span>
-          </div>
-          <span class="ligne-badge ${ligne.badge_type}">${ligne.badge_label}</span>
-        </div>
-        <div class="ligne-plan">
-          <img src="${ligne.img_url}" alt="Plan de la ligne ${ligne.id}" />
-        </div>
-        <div class="ligne-footer">
-          <a href="${ligne.url}" target="_blank" rel="noopener">
-            Horaires &amp; plan
-            ${EXTERNAL_LINK_SVG}
-          </a>
-        </div>
-      `
+      card.innerHTML = ligneCardHTML(ligne)
       container.appendChild(card)
     })
 
-    // Nettoyé grâce à la fonction globale
     bindNewReveals(container)
 
   } catch (err) {
     console.error("Erreur lors du chargement des lignes de transport:", err.message)
+  }
+}
+
+/**
+ * 6b. Page Découvrir (Tourisme) : numéro de la ligne qui dessert le musée
+ */
+async function initDecouvrirTransport() {
+  const targets = document.querySelectorAll('[data-decouvrir-ligne]')
+  if (!targets.length) return
+
+  try {
+    const lignes = await getLignesCatalogue()
+    const ligne = lignes.find(l => l.show_decouvrir)
+    if (!ligne?.id) return
+    targets.forEach(el => { el.textContent = ligne.id })
+  } catch (err) {
+    // Le numéro écrit dans la page reste affiché
+    console.error("Erreur lors du chargement de la ligne Découvrir:", err.message)
   }
 }
 
@@ -1019,34 +1054,30 @@ async function initScolaritePeriscolaire() {
       }
     }
 
-    // 5. Rendu des lignes de Transports Scolaires
-    if (localData.transports_scolaires) {
-      const renderLignes = (lignesArray, targetId) => {
-        const wrapper = document.getElementById(targetId)
-        if (!wrapper || !lignesArray) return
-        
-        wrapper.innerHTML = lignesArray.map(ligne => `
-          <div class="ligne-card">
-            <div class="ligne-head">
-              <div class="ligne-num">${ligne.id}</div>
-              <div class="ligne-head-text">
-                <strong>${ligne.name}</strong>
-                <span>${ligne.dessert}</span>
-              </div>
-              <span class="ligne-badge scolaire">Scolaire</span>
-            </div>
-            <div class="ligne-plan">
-              <img src="${ligne.img_url}" alt="Plan de la ligne ${ligne.id}" />
-            </div>
-            <div class="ligne-footer">
-              <a href="${ligne.url}" target="_blank" rel="noopener">
-                Horaires &amp; plan
-                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-              </a>
-            </div>
-          </div>`.trim()).join('\n')
-      }
+    // 5. Rendu des lignes de Transports Scolaires (catalogue central, sinon anciennes données)
+    const renderLignes = (lignesArray, targetId, fromCatalogue) => {
+      const wrapper = document.getElementById(targetId)
+      if (!wrapper || !lignesArray) return
+      wrapper.innerHTML = ''
+      lignesArray.forEach(ligne => {
+        const card = document.createElement('div')
+        card.className = 'ligne-card'
+        card.innerHTML = ligneCardHTML(ligne, {
+          badge: 'scolaire',
+          dessert: fromCatalogue ? (ligne.dessert_scolaire || ligne.dessert) : ligne.dessert
+        })
+        wrapper.appendChild(card)
+      })
+    }
 
+    let catalogue = []
+    try { catalogue = await getLignesCatalogue() } catch (e) { console.error(e) }
+    const duBloc = bloc => catalogue.filter(l => l.show_scolarite === bloc)
+
+    if (catalogue.some(l => l.show_scolarite)) {
+      renderLignes(duBloc('la_ferte'), 'wrapper-transports-la-ferte', true)
+      renderLignes(duBloc('coulommiers'), 'wrapper-transports-coulommiers', true)
+    } else if (localData.transports_scolaires) {
       renderLignes(localData.transports_scolaires.la_ferte_villeneuve, 'wrapper-transports-la-ferte')
       renderLignes(localData.transports_scolaires.coulommiers, 'wrapper-transports-coulommiers')
     }
